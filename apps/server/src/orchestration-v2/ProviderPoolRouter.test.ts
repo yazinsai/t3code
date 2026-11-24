@@ -14,6 +14,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderPoolId,
+  resolveProjectProviderInstanceEnabled,
   RunId,
   ThreadId,
   type ModelSelection,
@@ -561,3 +562,48 @@ it.effect("Orchestrator preserves pool origin and immediately switches a snoozed
     }).pipe(Effect.provide(layer));
   }),
 );
+
+describe("withVirtualPoolSettings (mobile compatibility shim)", () => {
+  it("projects enabled virtual pools into client-facing providerInstances without mutating source settings", () => {
+    const disabledPoolId = ProviderPoolId.make("disabled_pool");
+    const baseSettings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      providerPools: {
+        [poolId]: {
+          displayName: "Antigravity (Auto)",
+          accentColor: "#3b82f6",
+          enabled: true,
+          members: [{ instanceId: ProviderInstanceId.make("acct1") }],
+        },
+        [disabledPoolId]: {
+          displayName: "Paused Pool",
+          enabled: false,
+          members: [{ instanceId: ProviderInstanceId.make("acct1") }],
+        },
+      },
+    };
+    const concrete = [provider("acct1")];
+    const projected = ProviderPoolRouter.withVirtualPoolSettings(baseSettings, concrete);
+    const poolInstanceId = ProviderInstanceId.make(poolId);
+    const disabledInstanceId = ProviderInstanceId.make(disabledPoolId);
+
+    assert.isUndefined(baseSettings.providerInstances[poolInstanceId]);
+    assert.deepEqual(projected.providerInstances[poolInstanceId], {
+      driver: ProviderDriverKind.make("antigravity"),
+      displayName: "Antigravity (Auto)",
+      accentColor: "#3b82f6",
+      enabled: true,
+    });
+    assert.isUndefined(projected.providerInstances[disabledInstanceId]);
+    assert.isTrue(
+      resolveProjectProviderInstanceEnabled(projected, ProjectId.make("proj-1"), poolInstanceId),
+    );
+    assert.isFalse(
+      resolveProjectProviderInstanceEnabled(
+        projected,
+        ProjectId.make("proj-1"),
+        disabledInstanceId,
+      ),
+    );
+  });
+});

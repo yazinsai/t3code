@@ -1,4 +1,7 @@
-import { withVirtualPoolProviders } from "./orchestration-v2/ProviderPoolRouter.ts";
+import {
+  withVirtualPoolProviders,
+  withVirtualPoolSettings,
+} from "./orchestration-v2/ProviderPoolRouter.ts";
 import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
@@ -1887,7 +1890,10 @@ export const layerWsRpc = (
               options.catalogDigests,
             )
           : commandProviders;
-        const settings = ServerSettings.redactServerSettingsForClient(rawSettings, settingsClient);
+        const settings = withVirtualPoolSettings(
+          ServerSettings.redactServerSettingsForClient(rawSettings, settingsClient),
+          currentProviders,
+        );
         const environment = yield* serverEnvironment.getDescriptor;
         const auth = yield* serverAuth.getDescriptor();
         const scratchWorkspaceRoot = yield* managedFolders.scratchRoot;
@@ -2816,8 +2822,13 @@ export const layerWsRpc = (
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
         [WS_METHODS.serverGetSettings]: (_input) =>
-          Effect.map(serverSettings.getSettings, (settings) =>
-            ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+          Effect.map(
+            Effect.all([serverSettings.getSettings, providerRegistry.getProviders]),
+            ([settings, providers]) =>
+              withVirtualPoolSettings(
+                ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                providers,
+              ),
           ),
         [WS_METHODS.serverUpdateSettings]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
@@ -2831,7 +2842,10 @@ export const layerWsRpc = (
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
-            return ServerSettings.redactServerSettingsForClient(settings, settingsClient);
+            return withVirtualPoolSettings(
+              ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+              yield* providerRegistry.getProviders,
+            );
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
@@ -3622,8 +3636,13 @@ export const layerWsRpc = (
                     )
                   : Stream.empty;
               const settingsUpdates = settingsChanges.pipe(
-                Stream.map((settings) =>
-                  ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                Stream.mapEffect((settings) =>
+                  Effect.map(providerRegistry.getProviders, (providers) =>
+                    withVirtualPoolSettings(
+                      ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                      providers,
+                    ),
+                  ),
                 ),
                 Stream.map((settings) => ({
                   version: 1 as const,
