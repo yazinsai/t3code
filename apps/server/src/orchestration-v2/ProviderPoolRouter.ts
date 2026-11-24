@@ -47,6 +47,29 @@ export function withVirtualPoolProviders(
   ];
 }
 
+export function withVirtualPoolSettings(
+  settings: ServerSettings,
+  providers: ReadonlyArray<ServerProvider>,
+): ServerSettings {
+  const virtualPools = withVirtualPoolProviders(providers, settings).filter(
+    (provider) =>
+      provider.isPool === true &&
+      provider.enabled &&
+      !Object.hasOwn(settings.providerInstances, provider.instanceId),
+  );
+  if (virtualPools.length === 0) return settings;
+  const providerInstances = { ...settings.providerInstances };
+  for (const pool of virtualPools) {
+    providerInstances[pool.instanceId] = {
+      driver: pool.driver,
+      ...(pool.displayName ? { displayName: pool.displayName } : {}),
+      ...(pool.accentColor ? { accentColor: pool.accentColor } : {}),
+      enabled: true,
+    };
+  }
+  return { ...settings, providerInstances };
+}
+
 export function poolHasOrchestrationMember(
   provider: ServerProvider,
   providers: ReadonlyArray<ServerProvider>,

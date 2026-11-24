@@ -1,4 +1,7 @@
-import { withVirtualPoolProviders } from "./orchestration-v2/ProviderPoolRouter.ts";
+import {
+  withVirtualPoolProviders,
+  withVirtualPoolSettings,
+} from "./orchestration-v2/ProviderPoolRouter.ts";
 import {
   AgentToolsListError,
   GitCommandError,
@@ -2450,9 +2453,9 @@ export const layerWsRpc = (
               options.catalogDigests,
             )
           : commandProviders;
-        const settings = ServerSettings.redactServerSettingsForClient(
-          currentSettings,
-          settingsClient,
+        const settings = withVirtualPoolSettings(
+          ServerSettings.redactServerSettingsForClient(currentSettings, settingsClient),
+          currentProviders,
         );
         const discovery = yield* resolveOpenDiscoveryForConfig({
           editors: options.deferOpenDiscovery
@@ -3657,8 +3660,13 @@ export const layerWsRpc = (
             Effect.as({}),
           ),
         [WS_METHODS.serverGetSettings]: (_input) =>
-          Effect.map(serverSettings.getSettings, (settings) =>
-            ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+          Effect.map(
+            Effect.all([serverSettings.getSettings, providerRegistry.getProviders]),
+            ([settings, providers]) =>
+              withVirtualPoolSettings(
+                ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                providers,
+              ),
           ),
         [WS_METHODS.serverUpdateSettings]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
@@ -3677,7 +3685,10 @@ export const layerWsRpc = (
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
-            const redacted = ServerSettings.redactServerSettingsForClient(settings, settingsClient);
+            const redacted = withVirtualPoolSettings(
+              ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+              yield* providerRegistry.getProviders,
+            );
             return sparseResult === true &&
               settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST
               ? { ...redacted, sparseWire: true as const }
@@ -4535,8 +4546,13 @@ export const layerWsRpc = (
                     )
                   : Stream.empty;
               const settingsUpdates = settingsChanges.pipe(
-                Stream.map((settings) =>
-                  ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                Stream.mapEffect((settings) =>
+                  Effect.map(providerRegistry.getProviders, (providers) =>
+                    withVirtualPoolSettings(
+                      ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                      providers,
+                    ),
+                  ),
                 ),
                 Stream.map((settings) => ({
                   version: 1 as const,
