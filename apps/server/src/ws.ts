@@ -1,3 +1,4 @@
+import { withVirtualPoolProviders } from "./orchestration-v2/ProviderPoolRouter.ts";
 import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
@@ -1871,7 +1872,11 @@ export const layerWsRpc = (
         readonly catalogDigests?: boolean;
       }) {
         const keybindingsConfig = yield* keybindings.loadConfigState;
-        const currentProviders = yield* providerRegistry.getProviders;
+        const rawSettings = yield* serverSettings.getSettings;
+        const currentProviders = withVirtualPoolProviders(
+          yield* providerRegistry.getProviders,
+          rawSettings,
+        );
         const commandProviders = options.usageLimitsCommand
           ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
           : currentProviders;
@@ -1882,10 +1887,7 @@ export const layerWsRpc = (
               options.catalogDigests,
             )
           : commandProviders;
-        const settings = ServerSettings.redactServerSettingsForClient(
-          yield* serverSettings.getSettings,
-          settingsClient,
-        );
+        const settings = ServerSettings.redactServerSettingsForClient(rawSettings, settingsClient);
         const environment = yield* serverEnvironment.getDescriptor;
         const auth = yield* serverAuth.getDescriptor();
         const scratchWorkspaceRoot = yield* managedFolders.scratchRoot;
@@ -3562,6 +3564,15 @@ export const layerWsRpc = (
                 (providers, sources) =>
                   usageLimitsCommand ? withUsageLimitsCommands(providers, sources) : providers,
               ).pipe(
+                (providers) =>
+                  Stream.zipLatestWith(
+                    providers,
+                    Stream.concat(
+                      Stream.fromEffect(serverSettings.getSettings),
+                      serverSettings.streamChanges,
+                    ),
+                    withVirtualPoolProviders,
+                  ),
                 // Stripped before the de-dupe below, so snapshot-only changes send nothing.
                 Stream.mapEffect((commandProviders) =>
                   workspaceSnapshotsOnDemand

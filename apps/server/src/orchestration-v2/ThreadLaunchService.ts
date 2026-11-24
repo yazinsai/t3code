@@ -1,3 +1,5 @@
+import { type ProviderPoolId } from "@t3tools/contracts";
+import * as ProviderPoolRouter from "./ProviderPoolRouter.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
@@ -106,6 +108,7 @@ export interface ThreadLaunchInput {
   readonly generateTitle?: boolean;
   /** The caller chose `title`, so a first message keeps it. */
   readonly titleRenamed?: boolean;
+  readonly originPoolId?: ProviderPoolId | undefined;
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -1363,7 +1366,7 @@ const make = Effect.gen(function* () {
     function* (request) {
       // Scratch has no Git repository. Normalize before folder allocation so
       // durable preparation and retries use the thread's own Scratch folder.
-      const input: ThreadLaunchInput =
+      let input: ThreadLaunchInput =
         request.workspaceStrategy.type === "worktree" &&
         (yield* managedFolders.isScratchProject(request.projectId))
           ? { ...request, workspaceStrategy: { type: "root" } }
@@ -1389,6 +1392,32 @@ const make = Effect.gen(function* () {
       }
 
       const launchReceipt = yield* readReceipt(input, input.commandId);
+      const poolRouter = yield* Effect.serviceOption(ProviderPoolRouter.ProviderPoolRouter);
+      if (Option.isSome(poolRouter) && Option.isNone(launchReceipt)) {
+        const resolved = yield* poolRouter.value.resolveSelection({
+          modelSelection: input.modelSelection,
+          projectId: input.projectId,
+        });
+        input = {
+          ...input,
+          modelSelection: resolved.modelSelection,
+          originPoolId: input.originPoolId ?? resolved.originPoolId,
+        };
+      } else if (
+        Option.isSome(poolRouter) &&
+        Option.isSome(launchReceipt) &&
+        launchReceipt.value.threadId !== null
+      ) {
+        const { thread: acceptedThread } = yield* threads
+          .getThreadRecords(launchReceipt.value.threadId, [])
+          .pipe(Effect.mapError(mapError(input, "create-thread")));
+        if (acceptedThread !== null)
+          input = {
+            ...input,
+            modelSelection: acceptedThread.modelSelection,
+            originPoolId: acceptedThread.originPoolId ?? undefined,
+          };
+      }
       yield* threads.assertProviderInstanceEnabled({
         projectId: input.projectId,
         commandId: input.commandId,
@@ -1490,6 +1519,7 @@ const make = Effect.gen(function* () {
                 title: input.title,
                 ...(input.titleRenamed === true ? { titleRenamed: true } : {}),
                 modelSelection: input.modelSelection,
+                originPoolId: input.originPoolId,
                 runtimeMode: input.runtimeMode,
                 interactionMode: input.interactionMode,
                 branch: initialBranch,
@@ -1543,7 +1573,10 @@ const make = Effect.gen(function* () {
                 type: "message.dispatch",
                 commandId: messageCommandId,
                 threadId,
-                modelSelection: input.modelSelection,
+                modelSelection:
+                  input.reuseExistingThread === true
+                    ? request.modelSelection
+                    : input.modelSelection,
                 dispatchMode: { type: "defer_start", workspaceStrategy },
                 createdBy: input.createdBy,
                 creationSource: input.creationSource,

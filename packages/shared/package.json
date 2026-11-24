@@ -431,6 +431,10 @@
       "types": "./src/usageFormat.ts",
       "import": "./src/usageFormat.ts"
     },
+    "./providerPools": {
+      "types": "./src/providerPools.ts",
+      "import": "./src/providerPools.ts"
+    },
     "./usageLimits": {
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"

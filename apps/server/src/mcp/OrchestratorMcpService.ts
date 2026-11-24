@@ -1,3 +1,5 @@
+import { derive } from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderPoolRouter from "../orchestration-v2/ProviderPoolRouter.ts";
 import {
   CommandId,
   type RunId,
@@ -1357,6 +1359,7 @@ function timelineItemsWithinBudget(
 }
 
 const make = Effect.gen(function* () {
+  const poolRouter = yield* Effect.serviceOption(ProviderPoolRouter.ProviderPoolRouter);
   const random = yield* SecureRandom.SecureRandom;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
@@ -2825,7 +2828,7 @@ const make = Effect.gen(function* () {
           discard: true,
         });
       }
-      const providers = withWorkspaceModels(
+      const concreteProviders = withWorkspaceModels(
         unscanned.length > 0 ? yield* loadProviders : machineProviders,
         cwd,
       );
@@ -2833,6 +2836,8 @@ const make = Effect.gen(function* () {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
       );
+      const providers = ProviderPoolRouter.withVirtualPoolProviders(concreteProviders, settings);
+
       const inherited = parent?.thread.modelSelection;
       const searchTerms = input.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
       return {
@@ -2851,16 +2856,24 @@ const make = Effect.gen(function* () {
         interactionMode: limits.interactionMode,
         providers: providers.map((provider) => {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
-          const enabledForCaller =
-            parent === undefined ||
-            resolveProjectProviderInstanceEnabled(
-              settings,
-              parent.thread.projectId,
-              provider.instanceId,
-            );
+          const poolCapable = ProviderPoolRouter.poolHasOrchestrationMember(
+            provider,
+            concreteProviders,
+            settings,
+            orchestrationCapableInstanceIds,
+            parent?.thread.projectId ?? null,
+          );
+          const enabledForCaller = provider.isPool
+            ? poolCapable
+            : parent === undefined ||
+              resolveProjectProviderInstanceEnabled(
+                settings,
+                parent.thread.projectId,
+                provider.instanceId,
+              );
           const constraints = providerConstraints(
             enabledForCaller ? provider : { ...provider, enabled: false },
-            orchestrationCapableInstanceIds.has(provider.instanceId),
+            poolCapable || orchestrationCapableInstanceIds.has(provider.instanceId),
           );
           const { listed, omitted } = listCapabilityModels({
             provider,
@@ -2958,9 +2971,43 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const acceptedChild =
+        isRetryOfAcceptedDelegation && input.target?.providerInstanceId !== undefined
+          ? yield* threadManagement
+              .getThreadShell(derive.delegatedTaskThread({ commandId }))
+              .pipe(Effect.mapError(threadManagementFailure))
+          : null;
+      const poolSelection =
+        !isRetryOfAcceptedDelegation &&
+        input.target?.providerInstanceId !== undefined &&
+        Option.isSome(poolRouter)
+          ? yield* poolRouter.value.resolveSelection({
+              modelSelection: {
+                instanceId: input.target.providerInstanceId,
+                model: input.target.model ?? parent.thread.modelSelection.model,
+              },
+              projectId: parent.thread.projectId,
+            })
+          : undefined;
       const target = yield* resolveTargetRechecking({
         parent,
-        target: input.target,
+        target:
+          acceptedChild !== null
+            ? {
+                ...input.target,
+                providerInstanceId: acceptedChild.modelSelection.instanceId,
+                model: acceptedChild.modelSelection.model,
+              }
+            : poolSelection?.originPoolId === undefined
+              ? input.target
+              : {
+                  ...input.target,
+                  providerInstanceId: poolSelection.modelSelection.instanceId,
+                  driverKind: providers.find(
+                    (provider) => provider.instanceId === poolSelection.modelSelection.instanceId,
+                  )?.driver,
+                  model: poolSelection.modelSelection.model,
+                },
         providers,
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
@@ -3033,6 +3080,10 @@ const make = Effect.gen(function* () {
               completionWake: input.mode === "wait" ? "settled_only" : "always",
             })
             .pipe(
+              Effect.provideService(
+                ProviderPoolRouter.DelegatedPoolOrigin,
+                poolSelection?.originPoolId,
+              ),
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
                   ? threadManagementFailure(error)

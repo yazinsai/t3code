@@ -243,6 +243,9 @@ export const ProviderSessionManagerV2Error = Schema.Union([
 export type ProviderSessionManagerV2Error = typeof ProviderSessionManagerV2Error.Type;
 
 export interface ProviderSessionManagerV2Shape {
+  readonly getInstanceLoadSnapshot: Effect.Effect<
+    ReadonlyMap<ProviderInstanceId, { readonly busyTurns: number; readonly activeThreads: number }>
+  >;
   readonly shutdown: Effect.Effect<void>;
   readonly open: (input: {
     readonly threadId: ThreadId;
@@ -3236,6 +3239,23 @@ export const layerWithOptions = (
       );
 
       return ProviderSessionManagerV2.of({
+        getInstanceLoadSnapshot: Ref.get(sessions).pipe(
+          Effect.map((current) => {
+            const loads = new Map<
+              ProviderInstanceId,
+              { busyTurns: number; activeThreads: number }
+            >();
+            for (const entry of current.values()) {
+              const id = entry.runtime.instanceId;
+              const previous = loads.get(id) ?? { busyTurns: 0, activeThreads: 0 };
+              loads.set(id, {
+                busyTurns: previous.busyTurns + entry.busyTurns.size,
+                activeThreads: previous.activeThreads + entry.attachedThreadIds.size,
+              });
+            }
+            return loads;
+          }),
+        ),
         shutdown,
         open: (input) =>
           sessionOpen.withLock(

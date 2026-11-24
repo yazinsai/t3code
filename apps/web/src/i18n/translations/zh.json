@@ -12817,5 +12817,42 @@
     "）"
   ],
   "33d18dda74f6d7b3": "取消堆叠自动合并",
-  "012c67c7f1a99e33": "自动合并堆叠"
+  "012c67c7f1a99e33": "自动合并堆叠",
+  "d0433e8e783614b6": "{label} · Pool",
+  "d71d2311a07f420c": "Headroom & load",
+  "147cae6bb964a2a6": "Round robin",
+  "ca637bee515c9cec": "Fill first",
+  "139b32977077555d": "Provider Pools",
+  "558418fb15410da7": "Automatic account balancing",
+  "8f7841abf56170f4": "Automatically balance threads across multiple accounts by available quota and active load, with automatic mid-thread failover on usage limits.",
+  "1ce3aa327c305f1d": "+ Auto-pool {driver} ({count, plural, one {{count} account} other {{count} accounts}})",
+  "2d848b2fa2397d07": "Strategy",
+  "ec5dcebf1187c517": "Sticky session",
+  "7bd9e83a0c683ecf": "Auto-failover on limit",
+  "f81ac6a7cad64430": "Add member",
+  "edbcb49b6713dd20": "0 (higher wins, e.g. -20 overflow)",
+  "a764a8e49b9de8a7": "Unlimited",
+  "f960edbb79f897a5": "Add pool",
+  "f52df1be4a14cdc5": "Auto-failover",
+  "aba29e77e52bca46": "Delete",
+  "30fd06179b8f6b2e": [
+    "Delete ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "?"
+  ],
+  "fb21a97104645ff7": "The pool is removed. Its provider accounts remain available individually.",
+  "ac6972994273d4b7": "Delete pool",
+  "67e1b410a5d680ec": "Headroom & load",
+  "4e66c517a42de799": "Round robin",
+  "7a972ad9b7be88c5": "Fill first",
+  "77778bad196b035f": "Members",
+  "db89367b182189de": "Priority",
+  "6da95dec3e7a4e8c": "Weight",
+  "f39856bb86f4e7e0": "Max runs",
+  "bb89689f4e296d6d": "Model aliases",
+  "0907dc6c5d5c387e": "Enter a name, add a member, and use valid numbers."
 }

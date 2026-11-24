@@ -103,6 +103,7 @@ import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
+import { ProviderPoolsSection } from "./ProviderPoolsSection";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
@@ -1145,6 +1146,13 @@ export function EnvironmentProviderSettings({
         </SettingsGroup>
       </SettingsSection>
 
+      <ProviderPoolsSection
+        key={environmentId}
+        environmentId={environmentId}
+        readOnly={readOnly || !canWriteSettings}
+        pools={settings.providerPools}
+        providers={serverProviders}
+      />
       <UsageProviderSettings
         key={environmentId}
         environmentId={environmentId}

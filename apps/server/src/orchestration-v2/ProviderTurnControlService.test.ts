@@ -208,6 +208,7 @@ function layerSessions(
   return Layer.succeed(
     ProviderSessionManager.ProviderSessionManagerV2,
     ProviderSessionManager.ProviderSessionManagerV2.of({
+      getInstanceLoadSnapshot: Effect.succeed(new Map()),
       shutdown: Effect.void,
       open: () => Effect.die("unused open"),
       get: (providerSessionId) =>

@@ -164,6 +164,7 @@ export function providersWithLimits(
 ): readonly ServerProvider[] {
   return providers.filter(
     (provider) =>
+      provider.isPool !== true &&
       provider.enabled &&
       provider.installed &&
       isProviderAvailable(provider) &&
@@ -397,6 +398,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
+      if (provider.isPool === true) continue;
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
