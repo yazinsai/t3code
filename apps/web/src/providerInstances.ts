@@ -151,7 +151,10 @@ export function applyProviderInstanceSettings(
   projectId: ProjectId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
   return entries.map((entry) => {
-    const enabled = resolveReportedProviderEnabled(settings, projectId, entry.snapshot);
+    const enabled =
+      entry.snapshot.isPool === true
+        ? entry.snapshot.enabled
+        : resolveReportedProviderEnabled(settings, projectId, entry.snapshot);
     return applyProviderInstanceBranding(
       enabled === entry.enabled ? entry : { ...entry, enabled },
       settings,
@@ -187,7 +190,7 @@ function applyProviderInstanceBranding(
   };
 }
 
-/** Picker order: each driver's default instance first, then its custom instances. */
+/** Picker order: each driver's pools first, then default and custom instances. */
 export function providerInstanceEntriesFor(
   providers: ReadonlyArray<ServerProvider>,
   settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
@@ -214,9 +217,10 @@ function sortProviderInstanceEntries(
   }
   const sorted: ProviderInstanceEntry[] = [];
   for (const bucket of byKind.values()) {
-    const defaults = bucket.filter((entry) => entry.isDefault);
-    const customs = bucket.filter((entry) => !entry.isDefault);
-    sorted.push(...defaults, ...customs);
+    const pools = bucket.filter((entry) => entry.snapshot.isPool === true);
+    const defaults = bucket.filter((entry) => !entry.snapshot.isPool && entry.isDefault);
+    const customs = bucket.filter((entry) => !entry.snapshot.isPool && !entry.isDefault);
+    sorted.push(...pools, ...defaults, ...customs);
   }
   return sorted;
 }

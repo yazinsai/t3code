@@ -1,4 +1,5 @@
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
+import * as ProviderPoolRouter from "./ProviderPoolRouter.ts";
 
 import type {
   OrchestrationV2ThreadLinkMetadata,
@@ -992,7 +993,6 @@ function threadCreateInitialMessage(
     type: "message.dispatch",
     commandId: command.commandId,
     threadId: command.threadId,
-    modelSelection: command.modelSelection,
     dispatchMode:
       workspaceStrategy === undefined
         ? { type: "start_immediately" }
@@ -1912,6 +1912,7 @@ const hasRunningDelegatedTasks = (subagents: ReadonlyArray<OrchestrationV2Subage
   );
 
 const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(function* () {
+  const poolRouter = yield* Effect.serviceOption(ProviderPoolRouter.ProviderPoolRouter);
   const checkpointService = yield* CheckpointServiceV2;
   const commandPolicy = yield* CommandPolicyV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
@@ -4701,15 +4702,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
         ? command.group
         : undefined;
+    const resolved = Option.isSome(poolRouter)
+      ? yield* poolRouter.value.resolveSelection({
+          modelSelection: command.modelSelection,
+          projectId: command.projectId,
+        })
+      : { modelSelection: command.modelSelection, originPoolId: undefined };
+    const originPoolId = command.originPoolId ?? resolved.originPoolId;
     const thread: OrchestrationV2AppThread = {
+      ...(originPoolId === undefined ? {} : { originPoolId }),
       createdBy: command.createdBy,
       creationSource: command.creationSource,
       id: command.threadId,
       projectId: command.projectId,
       title: command.title,
       ...(command.titleRenamed === true ? { titleRenamed: true } : {}),
-      providerInstanceId: command.modelSelection.instanceId,
-      modelSelection: command.modelSelection,
+      providerInstanceId: resolved.modelSelection.instanceId,
+      modelSelection: resolved.modelSelection,
       runtimeMode: command.runtimeMode,
       interactionMode: command.interactionMode,
       branch: command.branch,
@@ -5539,6 +5548,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const toolOverridesChanged =
       command.type === "thread.tool-overrides.set" &&
       !threadToolOverridesEqual(command.toolOverrides, thread.toolOverrides);
+    let selectionOriginPoolId = thread.originPoolId;
+    if (
+      (command.type === "thread.model-selection.set" || command.type === "provider.switch") &&
+      Option.isSome(poolRouter)
+    ) {
+      const resolved = yield* poolRouter.value.resolveSelection({
+        modelSelection: command.modelSelection,
+        projectId: thread.projectId,
+      });
+      command = { ...command, modelSelection: resolved.modelSelection };
+      selectionOriginPoolId = resolved.originPoolId ?? null;
+    }
+
     const needsProviderState =
       toolOverridesChanged ||
       command.type === "thread.runtime-mode.set" ||
@@ -6021,6 +6043,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   };
           return {
             ...thread,
+            ...(command.originPoolId === undefined ? {} : { originPoolId: command.originPoolId }),
             ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
             ...(command.limitRecovery !== undefined &&
@@ -6447,6 +6470,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "provider.switch":
           return {
             ...thread,
+            ...(selectionOriginPoolId === undefined ? {} : { originPoolId: selectionOriginPoolId }),
             providerInstanceId: command.modelSelection.instanceId,
             modelSelection: command.modelSelection,
             updatedAt: now,
@@ -8432,22 +8456,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
       const failure = latestRootProviderFailure(run, projection.turnItems);
       const recovery = projection.thread.limitRecovery;
+      const poolFailover =
+        projection.thread.originPoolId != null &&
+        command.modelSelection !== undefined &&
+        command.modelSelection.instanceId !== run?.providerInstanceId &&
+        command.createdBy === "agent" &&
+        command.creationSource === "server" &&
+        command.commandId ===
+          `pool-failover:${command.threadId}:${run?.id}:${command.modelSelection.instanceId}`;
       const now = yield* DateTime.now;
       if (
         run?.id !== command.usageLimitContinuationOfRunId ||
         failure?.class !== "usage_limit" ||
         threadShellFromProjection(projection).lastErrorClass !== "usage_limit" ||
-        !recovery?.autoResume ||
-        recovery.requestId !== command.usageLimitRecoveryRequestId ||
-        recovery.runId !== run.id ||
-        recovery.resetAt !== failure.resetAt ||
-        Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||
+        (!poolFailover &&
+          (!recovery?.autoResume ||
+            recovery.requestId !== command.usageLimitRecoveryRequestId ||
+            recovery.runId !== run.id ||
+            recovery.resetAt !== failure.resetAt ||
+            Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now))) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
         projection.thread.settledOverride === "settled" ||
         projection.thread.providerInstanceId !== run.providerInstanceId ||
         projection.runtimeRequests.some((request) => request.status === "pending") ||
-        (projection.thread.snoozedUntil != null &&
+        (!poolFailover &&
+          projection.thread.snoozedUntil != null &&
           DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
       ) {
         yield* emit(
@@ -8691,6 +8725,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
       ]);
       projection = applyToProjection(projection, event);
+    }
+    if (command.modelSelection !== undefined && Option.isSome(poolRouter)) {
+      const resolved = yield* poolRouter.value.resolveSelection({
+        modelSelection: command.modelSelection,
+        projectId: projection.thread.projectId,
+      });
+      command = { ...command, modelSelection: resolved.modelSelection };
+      const originPoolId =
+        resolved.originPoolId ??
+        (command.usageLimitContinuationOfRunId === undefined
+          ? null
+          : projection.thread.originPoolId);
+      if (originPoolId !== (projection.thread.originPoolId ?? null)) {
+        const now = yield* DateTime.now;
+        const event = yield* emit(
+          events,
+          command,
+        )({
+          type: "thread.metadata-updated",
+          threadId: command.threadId,
+          occurredAt: now,
+          payload: {
+            ...projection.thread,
+            ...(originPoolId === undefined ? {} : { originPoolId }),
+            updatedAt: now,
+          },
+        });
+        projection = applyToProjection(projection, event);
+      }
     }
     let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
     // Native goal commands must not steer an existing turn.
@@ -11334,6 +11397,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.title === undefined ? {} : { title: command.title }),
         ordinal: (yield* subagentCount(command.parentThreadId)) + 1,
       });
+      const delegatedOriginPoolId = yield* ProviderPoolRouter.DelegatedPoolOrigin;
       const childThread: OrchestrationV2AppThread = {
         ...makeSubagentChildThread({
           parentThread: parentProjection.thread,
@@ -11347,6 +11411,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           createdBy: command.createdBy,
           creationSource: command.creationSource,
         }),
+        ...(delegatedOriginPoolId === undefined ? {} : { originPoolId: delegatedOriginPoolId }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
@@ -11467,7 +11532,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         messageId: childMessageId,
         text: command.task,
         attachments: [],
-        modelSelection: command.modelSelection,
         dispatchMode:
           command.workspaceStrategy === undefined
             ? { type: "start_immediately" }

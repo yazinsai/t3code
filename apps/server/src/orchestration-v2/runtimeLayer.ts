@@ -1,3 +1,5 @@
+import * as ProviderPoolRouter from "./ProviderPoolRouter.ts";
+import * as ProviderPoolFailoverWorker from "./ProviderPoolFailoverWorker.ts";
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
@@ -160,6 +162,10 @@ const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
   ),
 );
 
+const layerProviderPoolRouterProvided = ProviderPoolRouter.layerOptional.pipe(
+  Layer.provide(layerProviderSessionManagerProvided),
+);
+
 const layerProviderAuthServiceProvided = ProviderAuthService.layer.pipe(
   Layer.provide(layerProviderSessionManagerProvided),
 );
@@ -233,6 +239,7 @@ const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
 );
 
 const layerOrchestratorProvided = Orchestrator.layer.pipe(
+  Layer.provide(layerProviderPoolRouterProvided),
   Layer.provide(
     Layer.mergeAll(
       BackgroundCompactionService.layer,
@@ -292,6 +299,7 @@ const layerManagedProjectFoldersProvided = ManagedProjectFolders.layer.pipe(
   Layer.provide(layerProjectService),
 );
 const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
+  Layer.provide(layerProviderPoolRouterProvided),
   Layer.provide(
     Layer.mergeAll(
       layerProjectSetupScriptRunner,
@@ -409,6 +417,16 @@ const layerMcpSignInProvided = McpSignIn.layer.pipe(
  */
 export const layerCore = Layer.mergeAll(
   DelegateLaunches.layer,
+  layerProviderPoolRouterProvided,
+  ProviderPoolFailoverWorker.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        layerProviderPoolRouterProvided,
+        layerOrchestratorProvided,
+        layerThreadManagementProvided,
+      ),
+    ),
+  ),
   BackgroundCompactionService.layer,
   layerOrchestratorProvided,
   layerMcpAppRequestsProvided,
