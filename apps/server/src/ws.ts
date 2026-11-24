@@ -1,3 +1,4 @@
+import { withVirtualPoolProviders } from "./orchestration-v2/ProviderPoolRouter.ts";
 import {
   AgentToolsListError,
   GitCommandError,
@@ -2418,7 +2419,7 @@ export const layerWsRpc = (
       }) {
         const {
           keybindingsConfig,
-          currentProviders,
+          rawProviders,
           currentSettings,
           environment,
           auth,
@@ -2429,7 +2430,7 @@ export const layerWsRpc = (
             keybindingsConfig: options.omitKeybindings
               ? Effect.succeed({ keybindings: [], issues: [] })
               : keybindings.loadConfigState,
-            currentProviders: providerRegistry.getProviders,
+            rawProviders: providerRegistry.getProviders,
             currentSettings: serverSettings.getSettings,
             environment: serverEnvironment.getDescriptor,
             auth: serverAuth.getDescriptor(),
@@ -2438,6 +2439,7 @@ export const layerWsRpc = (
           },
           { concurrency: "unbounded" },
         );
+        const currentProviders = withVirtualPoolProviders(rawProviders, currentSettings);
         const commandProviders = options.usageLimitsCommand
           ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
           : currentProviders;
@@ -4467,6 +4469,15 @@ export const layerWsRpc = (
                 (providers, sources) =>
                   usageLimitsCommand ? withUsageLimitsCommands(providers, sources) : providers,
               ).pipe(
+                (providers) =>
+                  Stream.zipLatestWith(
+                    providers,
+                    Stream.concat(
+                      Stream.fromEffect(serverSettings.getSettings),
+                      serverSettings.streamChanges,
+                    ),
+                    withVirtualPoolProviders,
+                  ),
                 // Stripped before the de-dupe below, so snapshot-only changes send nothing.
                 Stream.mapEffect((commandProviders) =>
                   workspaceSnapshotsOnDemand
