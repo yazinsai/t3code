@@ -607,3 +607,59 @@ describe("withVirtualPoolSettings (mobile compatibility shim)", () => {
     );
   });
 });
+
+describe("delegationPoolSelection", () => {
+  const id = ProviderInstanceId.make;
+  const pool = (instanceId: string, driver: string, slug: string) =>
+    ({
+      ...provider(instanceId),
+      isPool: true,
+      driver: ProviderDriverKind.make(driver),
+      models: [{ slug, name: slug, isCustom: false, capabilities: null }],
+    }) as ServerProvider;
+  const agPool = pool("ag-auto", "antigravity", "gemini-pro");
+  const claudePool = pool("claude-auto", "claudeAgent", "claude-opus");
+  const base = {
+    parentSelection: { instanceId: id("claude-2"), model: "claude-opus" },
+    parentDriver: ProviderDriverKind.make("claudeAgent"),
+    parentOriginPoolId: ProviderPoolId.make("claude-auto"),
+    usablePools: [claudePool, agPool],
+  };
+
+  it("routes driver-only and untargeted children through pools", () => {
+    const select = ProviderPoolRouter.delegationPoolSelection;
+    assert.deepStrictEqual(
+      select({ ...base, target: { driverKind: ProviderDriverKind.make("antigravity") } }),
+      { instanceId: id("ag-auto"), model: "gemini-pro" },
+    );
+    assert.deepStrictEqual(select({ ...base, target: undefined }), {
+      instanceId: id("claude-auto"),
+      model: "claude-opus",
+    });
+    assert.deepStrictEqual(
+      select({ ...base, target: { driverKind: ProviderDriverKind.make("claudeAgent") } }),
+      { instanceId: id("claude-auto"), model: "claude-opus" },
+    );
+    assert.deepStrictEqual(
+      select({ ...base, target: { providerInstanceId: id("ag-auto"), model: "gemini-flash" } }),
+      { instanceId: id("ag-auto"), model: "gemini-flash" },
+    );
+  });
+
+  it("keeps pinned accounts and skips threads with no usable pool", () => {
+    const select = ProviderPoolRouter.delegationPoolSelection;
+    assert.deepStrictEqual(select({ ...base, target: { providerInstanceId: id("ag-3") } }), {
+      instanceId: id("ag-3"),
+      model: "claude-opus",
+    });
+    assert.strictEqual(select({ ...base, parentOriginPoolId: null, target: undefined }), undefined);
+    assert.strictEqual(
+      select({
+        ...base,
+        usablePools: [claudePool],
+        target: { driverKind: ProviderDriverKind.make("antigravity") },
+      }),
+      undefined,
+    );
+  });
+});

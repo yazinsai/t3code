@@ -2971,21 +2971,51 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const delegationSelection = Option.isNone(poolRouter)
+        ? input.target?.providerInstanceId === undefined
+          ? undefined
+          : {
+              instanceId: input.target.providerInstanceId,
+              model: input.target.model ?? parent.thread.modelSelection.model,
+            }
+        : yield* Effect.gen(function* () {
+            const settings = yield* serverSettings.getSettings.pipe(
+              Effect.mapError(() =>
+                failure("orchestration_error", "Unable to read server settings."),
+              ),
+            );
+            const capable = yield* loadOrchestrationCapableInstanceIds();
+            return ProviderPoolRouter.delegationPoolSelection({
+              target: input.target,
+              parentSelection: parent.thread.modelSelection,
+              parentDriver: providers.find(
+                (provider) => provider.instanceId === parent.thread.modelSelection.instanceId,
+              )?.driver,
+              parentOriginPoolId: parent.thread.originPoolId,
+              usablePools: ProviderPoolRouter.withVirtualPoolProviders(providers, settings).filter(
+                (provider) =>
+                  ProviderPoolRouter.poolHasOrchestrationMember(
+                    provider,
+                    providers,
+                    settings,
+                    capable,
+                    parent.thread.projectId,
+                  ),
+              ),
+            });
+          });
       const acceptedChild =
-        isRetryOfAcceptedDelegation && input.target?.providerInstanceId !== undefined
+        isRetryOfAcceptedDelegation && delegationSelection !== undefined
           ? yield* threadManagement
               .getThreadShell(derive.delegatedTaskThread({ commandId }))
               .pipe(Effect.mapError(threadManagementFailure))
           : null;
       const poolSelection =
         !isRetryOfAcceptedDelegation &&
-        input.target?.providerInstanceId !== undefined &&
+        delegationSelection !== undefined &&
         Option.isSome(poolRouter)
           ? yield* poolRouter.value.resolveSelection({
-              modelSelection: {
-                instanceId: input.target.providerInstanceId,
-                model: input.target.model ?? parent.thread.modelSelection.model,
-              },
+              modelSelection: delegationSelection,
               projectId: parent.thread.projectId,
             })
           : undefined;

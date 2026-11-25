@@ -95,6 +95,49 @@ export function poolHasOrchestrationMember(
   );
 }
 
+/**
+ * The pool a delegated task routes through. An explicit instance id is kept as is (a pool id
+ * routes; an account id pins). A driver-only target uses the parent's pool, else the first usable
+ * pool for that driver. No instance or driver inherits the parent's pool.
+ */
+export function delegationPoolSelection(input: {
+  readonly target:
+    | {
+        readonly providerInstanceId?: ProviderInstanceId | undefined;
+        readonly driverKind?: ProviderDriverKind | undefined;
+        readonly model?: string | undefined;
+      }
+    | undefined;
+  readonly parentSelection: ModelSelection;
+  readonly parentDriver: ProviderDriverKind | undefined;
+  readonly parentOriginPoolId: ProviderPoolId | null | undefined;
+  /** Virtual pool providers that can run a child for this caller. */
+  readonly usablePools: ReadonlyArray<ServerProvider>;
+}): ModelSelection | undefined {
+  const { target, usablePools } = input;
+  const parentPool = usablePools.find(
+    (pool) => (pool.instanceId as string) === input.parentOriginPoolId,
+  );
+  const pool =
+    target?.providerInstanceId !== undefined
+      ? undefined
+      : target?.driverKind !== undefined
+        ? parentPool?.driver === target.driverKind
+          ? parentPool
+          : usablePools.find((pool) => pool.driver === target.driverKind)
+        : parentPool;
+  const instanceId = target?.providerInstanceId ?? pool?.instanceId;
+  if (instanceId === undefined) return undefined;
+  const driver = pool?.driver ?? usablePools.find((p) => p.instanceId === instanceId)?.driver;
+  const model =
+    target?.model ??
+    (driver === undefined || driver === input.parentDriver
+      ? input.parentSelection.model
+      : (usablePools.find((p) => p.instanceId === instanceId)?.models[0]?.slug ??
+        input.parentSelection.model));
+  return { instanceId, model };
+}
+
 export class DelegatedPoolOrigin extends Context.Reference<ProviderPoolId | undefined>(
   "t3/orchestration-v2/DelegatedPoolOrigin",
   { defaultValue: () => undefined },
