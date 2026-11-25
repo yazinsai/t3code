@@ -268,6 +268,24 @@ describe("pool selection", () => {
     expect(selectMembers([{ instanceId: id("a") }], { providers: [p] })?.score).toBe(0.5);
   });
 
+  it("keeps a thread on its current member until that member is ineligible", () => {
+    const busyA = new Map([[id("a"), { busyTurns: 0, activeThreads: 1, recentReservations: 1 }]]);
+    expect(selectPoolMember(input({ loadByInstance: busyA }))?.instanceId).toBe(id("b"));
+    expect(
+      selectPoolMember(input({ loadByInstance: busyA, preferInstanceId: id("a") }))?.instanceId,
+    ).toBe(id("a"));
+    expect(
+      selectPoolMember(
+        input({ preferInstanceId: id("a"), cooldownUntil: new Map([["a::*", now + 1]]) }),
+      )?.instanceId,
+    ).not.toBe(id("a"));
+    expect(
+      selectPoolMember(input({ preferInstanceId: id("a"), excludeInstanceIds: new Set([id("a")]) }))
+        ?.instanceId,
+    ).not.toBe(id("a"));
+    expect(selectPoolMember(input({ preferInstanceId: id("outsider") }))?.instanceId).toBe(id("a"));
+  });
+
   it("applies concurrency caps, family and wildcard cooldowns, and failover exclusions", () => {
     const members = [{ instanceId: id("a"), maxConcurrentRuns: 2 }, { instanceId: id("b") }];
     const loadByInstance = new Map([
@@ -425,6 +443,10 @@ describe("virtual pool providers", () => {
     expect(
       buildVirtualPoolServerProvider({ poolId, pool, providers: [unavailable] }),
     ).toMatchObject({ driver: driver("codex"), status: "error", availability: "unavailable" });
+    expect(
+      buildVirtualPoolServerProvider({ poolId, pool, providers: [unavailable, ready] })
+        ?.poolMemberInstanceIds,
+    ).toEqual([id("a"), id("b")]);
     expect(
       buildVirtualPoolServerProvider({
         poolId,

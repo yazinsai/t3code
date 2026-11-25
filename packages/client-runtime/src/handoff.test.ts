@@ -115,6 +115,22 @@ describe("pending context handoff", () => {
     });
   });
 
+  it("skips the preview when the selected pool contains the current account", () => {
+    const pool = ProviderInstanceId.make("auto");
+    const selection = { instanceId: pool, model: "destination" };
+    const poolWith = (members: ProviderInstanceId[]) =>
+      [
+        { instanceId: from },
+        { instanceId: pool, isPool: true, poolMemberInstanceIds: members },
+      ] as unknown as ServerProvider[];
+
+    expect(resolvePendingHandoff(projection, selection, poolWith([from, to]))).toBeNull();
+    expect(resolvePendingHandoff(projection, selection, poolWith([to]))).toEqual({
+      from: [{ instanceId: from, model: "source" }],
+      to: selection,
+    });
+  });
+
   it.each(["preparing", "queued", "failed", "cancelled", "rolled_back"] as const)(
     "keeps the preview when an unstarted handoff run is %s",
     (status) => {
