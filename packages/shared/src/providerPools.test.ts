@@ -16,6 +16,7 @@ import {
   computeEffectiveRemainingQuota,
   matchingUsageWindows,
   quotaFamilyKey,
+  resolveProjectSelectionEnabled,
   selectPoolMember,
   type ProviderInstanceLoad,
   type SelectPoolMemberInput,
@@ -489,5 +490,45 @@ describe("provider pool settings patches", () => {
     });
     expect(applyServerSettingsPatch(updated, { providerPools: {} }).providerPools).toEqual({});
     expect(applyServerSettingsPatch(updated, {}).providerPools).toEqual(updated.providerPools);
+  });
+});
+
+describe("project enablement for pool selections", () => {
+  const project = ProjectId.make("project");
+  const settings = (overrides: Record<string, boolean> = {}, poolEnabled = true) => ({
+    ...DEFAULT_SERVER_SETTINGS,
+    providerInstances: {
+      a: { driver: driver("codex"), enabled: true },
+      b: { driver: driver("codex"), enabled: true },
+    },
+    providerPools: {
+      [poolId]: {
+        displayName: "Balanced",
+        enabled: poolEnabled,
+        members: [{ instanceId: id("a") }, { instanceId: id("b") }],
+      },
+    },
+    projectSettingsOverrides: {
+      [project]: {
+        providerInstances: Object.fromEntries(
+          Object.entries(overrides).map(([key, enabled]) => [key, { enabled }]),
+        ),
+      },
+    },
+  });
+  const pool = id(poolId);
+
+  it("enables a pool id when any member is enabled for the project", () => {
+    expect(resolveProjectSelectionEnabled(settings(), project, pool)).toBe(true);
+    expect(resolveProjectSelectionEnabled(settings({ a: false }), project, pool)).toBe(true);
+    expect(resolveProjectSelectionEnabled(settings({ a: false, b: false }), project, pool)).toBe(
+      false,
+    );
+    expect(resolveProjectSelectionEnabled(settings({}, false), project, pool)).toBe(false);
+  });
+
+  it("keeps the instance rule for concrete ids", () => {
+    expect(resolveProjectSelectionEnabled(settings({ a: false }), project, id("a"))).toBe(false);
+    expect(resolveProjectSelectionEnabled(settings(), project, id("b"))).toBe(true);
   });
 });
