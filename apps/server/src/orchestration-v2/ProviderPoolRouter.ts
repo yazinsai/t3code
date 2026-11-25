@@ -104,6 +104,7 @@ type SelectionInput = {
   readonly modelSelection: ModelSelection;
   readonly projectId?: ProjectId | null | undefined;
   readonly excludeInstanceIds?: ReadonlySet<ProviderInstanceId> | undefined;
+  readonly preferInstanceId?: ProviderInstanceId | null | undefined;
 };
 type LimitInput = {
   readonly instanceId: ProviderInstanceId;
@@ -232,6 +233,7 @@ const make = Effect.gen(function* () {
           ...(input.excludeInstanceIds === undefined
             ? {}
             : { excludeInstanceIds: input.excludeInstanceIds }),
+          preferInstanceId: input.preferInstanceId ?? null,
         });
         if (picked) {
           yield* reserve(picked.instanceId, state.now);

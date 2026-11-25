@@ -149,6 +149,8 @@ export interface SelectPoolMemberInput {
   readonly lastPickedAt?: ReadonlyMap<ProviderInstanceId, number>;
   readonly excludeInstanceIds?: ReadonlySet<ProviderInstanceId>;
   readonly loadPenalty?: number;
+  /** The member a thread is already on. Kept while eligible, since switching forces a context handoff. */
+  readonly preferInstanceId?: ProviderInstanceId | null;
 }
 
 export interface PoolSelectionResult {
@@ -216,6 +218,8 @@ export function selectPoolMember(input: SelectPoolMemberInput): PoolSelectionRes
       effectiveLoad,
     });
   }
+  const current = candidates.find((candidate) => candidate.instanceId === input.preferInstanceId);
+  if (current) return current;
   const priority = Math.max(...candidates.map((candidate) => candidate.priority));
   const tier = candidates.filter((candidate) => candidate.priority === priority);
   const strategy = input.pool.strategy ?? "headroom_and_load";
@@ -284,6 +288,7 @@ export function buildVirtualPoolServerProvider(
   return {
     instanceId: ProviderInstanceId.make(poolId),
     isPool: true,
+    poolMemberInstanceIds: enabled.map(({ provider }) => provider.instanceId),
     driver: primary.driver,
     displayName: pool.displayName,
     accentColor: pool.accentColor,

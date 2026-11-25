@@ -286,6 +286,8 @@ export type McpStartupFailure = typeof McpStartupFailure.Type;
 export const ServerProvider = Schema.Struct({
   mcpStartupFailures: Schema.optionalKey(Schema.Array(McpStartupFailure)),
   isPool: Schema.optional(Schema.Boolean),
+  /** A pool's enabled members. The server keeps a thread on its current member while it is eligible. */
+  poolMemberInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   // Only instanceId is stable enough for provider routing.
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
