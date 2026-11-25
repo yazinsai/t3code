@@ -41,6 +41,8 @@ export function resolvePendingHandoff(
   if (from === undefined || selection == null) return null;
   const source = providers.find((provider) => provider.instanceId === from.instanceId);
   const target = providers.find((provider) => provider.instanceId === selection.instanceId);
+  // The server keeps a pool thread on its current member, so no context moves.
+  if (target?.poolMemberInstanceIds?.includes(from.instanceId)) return null;
   const needsHandoff =
     from.instanceId !== selection.instanceId &&
     (source?.continuation?.groupKey === undefined ||

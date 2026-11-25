@@ -5154,6 +5154,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const resolved = yield* poolRouter.value.resolveSelection({
         modelSelection: command.modelSelection,
         projectId: thread.projectId,
+        preferInstanceId: thread.providerInstanceId,
       });
       command = { ...command, modelSelection: resolved.modelSelection };
       selectionOriginPoolId = resolved.originPoolId ?? null;
@@ -8183,6 +8184,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const resolved = yield* poolRouter.value.resolveSelection({
         modelSelection: command.modelSelection,
         projectId: projection.thread.projectId,
+        preferInstanceId: projection.thread.providerInstanceId,
       });
       command = { ...command, modelSelection: resolved.modelSelection };
       const originPoolId =
