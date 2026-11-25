@@ -119,6 +119,34 @@ export function computeEffectiveRemainingQuota(
   } as const;
 }
 
+/**
+ * Project enablement for a selection that may name a pool. A pool id is not a provider instance,
+ * so it counts as enabled when the pool is enabled and any enabled member is enabled for the project.
+ */
+export function resolveProjectSelectionEnabled(
+  settings: Pick<
+    ServerSettings,
+    "providerInstances" | "projectSettingsOverrides" | "providerPools"
+  >,
+  projectId: ProjectId | null,
+  instanceId: ProviderInstanceId,
+): boolean {
+  const pool = Object.hasOwn(settings.providerPools ?? {}, instanceId)
+    ? settings.providerPools?.[instanceId as unknown as ProviderPoolId]
+    : undefined;
+  if (pool === undefined || Object.hasOwn(settings.providerInstances, instanceId)) {
+    return resolveProjectProviderInstanceEnabled(settings, projectId, instanceId);
+  }
+  return (
+    resolveProviderPoolEnabled(pool) &&
+    pool.members.some(
+      (member) =>
+        member.enabled !== false &&
+        resolveProjectProviderInstanceEnabled(settings, projectId, member.instanceId),
+    )
+  );
+}
+
 export function resolvePoolMemberModel(
   member: ProviderPoolMemberConfig,
   requestedModel: string,

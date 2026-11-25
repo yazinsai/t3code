@@ -41,7 +41,6 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ProviderInstanceId,
   type ProviderSessionId,
-  resolveProjectProviderInstanceEnabled,
   RunId,
   type RuntimeRequestId,
   type ScheduledTaskId,
@@ -53,6 +52,7 @@ import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2Pend
 import { latestUnheldRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
 import { AgentScope } from "@t3tools/shared/AgentScope";
+import { resolveProjectSelectionEnabled } from "@t3tools/shared/providerPools";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -717,7 +717,7 @@ const make = Effect.gen(function* () {
             : serverSettings.getSettings.pipe(
                 Effect.orDie,
                 Effect.flatMap((current) =>
-                  resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId)
+                  resolveProjectSelectionEnabled(current, input.projectId, input.instanceId)
                     ? Effect.void
                     : new ThreadManagementProviderInstanceDisabledError({
                         projectId: input.projectId,
@@ -733,7 +733,7 @@ const make = Effect.gen(function* () {
       serverSettings.getSettings.pipe(
         Effect.orDie,
         Effect.map((current) =>
-          resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId),
+          resolveProjectSelectionEnabled(current, input.projectId, input.instanceId),
         ),
       );
 
