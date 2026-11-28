@@ -7661,11 +7661,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         preferInstanceId: projection.thread.providerInstanceId,
       });
       command = { ...command, modelSelection: resolved.modelSelection };
+      // Clients resend the thread's current account with each message, so only a different account pins.
       const originPoolId =
         resolved.originPoolId ??
-        (command.usageLimitContinuationOfRunId === undefined
+        (command.usageLimitContinuationOfRunId === undefined &&
+        resolved.modelSelection.instanceId !== projection.thread.providerInstanceId
           ? null
-          : projection.thread.originPoolId);
+          : (projection.thread.originPoolId ?? null));
       if (originPoolId !== (projection.thread.originPoolId ?? null)) {
         const now = yield* DateTime.now;
         const event = yield* emit(
