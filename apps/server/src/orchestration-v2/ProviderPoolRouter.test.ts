@@ -563,6 +563,72 @@ it.effect("Orchestrator preserves pool origin and immediately switches a snoozed
   }),
 );
 
+it.effect("Orchestrator keeps pool origin when a follow-up resends the thread's account", () =>
+  Effect.gen(function* () {
+    const providers = accounts
+      .slice(0, 2)
+      .map((account) => ({ ...account, driver: ProviderDriverKind.make("codex") }));
+    const adapters = Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+      getMetadata: (instanceId) =>
+        Effect.succeed({
+          driver: ProviderDriverKind.make("codex"),
+          continuationKey: instanceId,
+          enabled: true,
+          capabilities: CodexProviderCapabilitiesV2,
+        }),
+      list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
+      get: (instanceId) =>
+        Effect.succeed({
+          instanceId,
+          driver: ProviderDriverKind.make("codex"),
+          getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+        } as never),
+    });
+    const layer = ProviderReplayHarness.layerWithRegistry(
+      { name: "provider-pool-follow-up-origin" },
+      adapters,
+      { runEffectWorker: false },
+    ).pipe(Layer.provide(routerLayer({ providers })));
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const current: ModelSelection = { instanceId: providers[0]!.instanceId, model };
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("pool-follow-up-create"),
+        threadId,
+        projectId: ProjectId.make("pool-follow-up-project"),
+        title: "Pool follow-up",
+        modelSelection: current,
+        originPoolId: poolId,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "mobile",
+      });
+      const followUp = (id: string, modelSelection: ModelSelection) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(id),
+          messageId: MessageId.make(id),
+          threadId,
+          modelSelection,
+          text: "Keep going",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "user",
+          creationSource: "mobile",
+        });
+      // Clients resend the thread's current account with every message; that is not a pin.
+      yield* followUp("pool-follow-up-same", current);
+      assert.equal((yield* orchestrator.getThreadProjection(threadId)).thread.originPoolId, poolId);
+      yield* followUp("pool-follow-up-pin", { ...current, instanceId: providers[1]!.instanceId });
+      assert.isNull((yield* orchestrator.getThreadProjection(threadId)).thread.originPoolId);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 describe("withVirtualPoolSettings (mobile compatibility shim)", () => {
   it("projects enabled virtual pools into client-facing providerInstances without mutating source settings", () => {
     const disabledPoolId = ProviderPoolId.make("disabled_pool");
