@@ -70,7 +70,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
     : isContextDisabled
       ? (props.getDisabledInstanceTooltip?.(props.entry) ?? props.entry.displayName)
       : props.entry.snapshot.isPool
-        ? props.messageResolver(msg("{label} · Pool", { label: props.entry.displayName }))
+        ? props.messageResolver(msg`${{ label: props.entry.displayName }} · Pool`)
         : props.entry.displayName;
 
   const button = (

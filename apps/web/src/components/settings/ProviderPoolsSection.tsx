@@ -8,7 +8,7 @@ import {
   type ProviderPoolStrategy,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT, Var } from "gt-react";
 import { useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -95,13 +95,13 @@ export function ProviderPoolsSection({
   );
   const persist = (next: ProviderPoolConfigMap) => updateSettings({ providerPools: next });
   const strategyLabels: Record<ProviderPoolStrategy, string> = {
-    headroom_and_load: gt("Headroom & load"),
-    round_robin: gt("Round robin"),
-    fill_first: gt("Fill first"),
+    headroom_and_load: gt`Headroom & load`,
+    round_robin: gt`Round robin`,
+    fill_first: gt`Fill first`,
   };
   return (
     <SettingsSection
-      title={gt("Provider Pools")}
+      title={gt`Provider Pools`}
       headerAction={
         !readOnly ? (
           <Button size="xs" variant="outline" onClick={() => setEditing({ pool: EMPTY_POOL })}>
@@ -111,10 +111,8 @@ export function ProviderPoolsSection({
       }
     >
       <SettingsRow
-        title={gt("Automatic account balancing")}
-        description={gt(
-          "Automatically balance threads across multiple accounts by available quota and active load, with automatic mid-thread failover on usage limits.",
-        )}
+        title={gt`Automatic account balancing`}
+        description={gt`Automatically balance threads across multiple accounts by available quota and active load, with automatic mid-thread failover on usage limits.`}
       >
         {presets.length > 0 ? (
           <div className="flex flex-wrap gap-2 py-2">
@@ -125,10 +123,13 @@ export function ProviderPoolsSection({
                 variant="outline"
                 onClick={() => persist(upsertProviderPool(pools, poolId, pool))}
               >
-                {gt(
-                  "+ Auto-pool {driver} ({count, plural, one {{count} account} other {{count} accounts}})",
-                  { driver: driverName, count: pool.members.length },
-                )}
+                {gt`+ Auto-pool ${{ driver: driverName }} (${plural(
+                  { count: pool.members.length },
+                  {
+                    one: part`${{ count: pool.members.length }} account`,
+                    other: part`${{ count: pool.members.length }} accounts`,
+                  },
+                )})`}
               </Button>
             ))}
           </div>
@@ -179,7 +180,7 @@ export function ProviderPoolsSection({
                 <Switch
                   checked={resolveProviderPoolEnabled(pool)}
                   disabled={readOnly}
-                  aria-label={gt("Enable {name}", { name: pool.displayName })}
+                  aria-label={gt`Enable ${{ name: pool.displayName }}`}
                   onCheckedChange={() => persist(toggleProviderPoolEnabled(pools, poolId))}
                 />
                 {!readOnly ? (
@@ -317,18 +318,18 @@ function PoolEditor({
     <div className="space-y-3 py-3">
       <SettingsGroup>
         <SettingsRow
-          title={gt("Display name")}
+          title={gt`Display name`}
           control={
             <Input
               size="compact"
               value={draft.displayName}
-              aria-label={gt("Display name")}
+              aria-label={gt`Display name`}
               onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
             />
           }
         />
         <SettingsRow
-          title={gt("Strategy")}
+          title={gt`Strategy`}
           control={
             <Select
               value={draft.strategy ?? "headroom_and_load"}
@@ -336,7 +337,7 @@ function PoolEditor({
                 if (strategy) setDraft({ ...draft, strategy });
               }}
             >
-              <SelectTrigger size="compact" aria-label={gt("Strategy")}>
+              <SelectTrigger size="compact" aria-label={gt`Strategy`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup>
@@ -354,33 +355,33 @@ function PoolEditor({
           }
         />
         <SettingsRow
-          title={gt("Accent color")}
+          title={gt`Accent color`}
           control={
             <Input
               size="compact"
               value={draft.accentColor ?? ""}
               placeholder="#5b87bf"
-              aria-label={gt("Accent color")}
+              aria-label={gt`Accent color`}
               onChange={(event) => setDraft({ ...draft, accentColor: event.target.value })}
             />
           }
         />
         <SettingsRow
-          title={gt("Sticky session")}
+          title={gt`Sticky session`}
           control={
             <Switch
               checked={draft.stickySession !== false}
-              aria-label={gt("Sticky session")}
+              aria-label={gt`Sticky session`}
               onCheckedChange={(stickySession) => setDraft({ ...draft, stickySession })}
             />
           }
         />
         <SettingsRow
-          title={gt("Auto-failover on limit")}
+          title={gt`Auto-failover on limit`}
           control={
             <Switch
               checked={draft.autoFailoverOnLimit !== false}
-              aria-label={gt("Auto-failover on limit")}
+              aria-label={gt`Auto-failover on limit`}
               onCheckedChange={(autoFailoverOnLimit) => setDraft({ ...draft, autoFailoverOnLimit })}
             />
           }
@@ -405,8 +406,8 @@ function PoolEditor({
                 });
             }}
           >
-            <SelectTrigger size="compact" aria-label={gt("Add member")}>
-              <SelectValue placeholder={gt("Add member")} />
+            <SelectTrigger size="compact" aria-label={gt`Add member`}>
+              <SelectValue placeholder={gt`Add member`} />
             </SelectTrigger>
             <SelectPopup>
               {available.map((provider) => (
@@ -448,8 +449,8 @@ function PoolEditor({
                     type="number"
                     step={1}
                     value={member.priority ?? 0}
-                    placeholder={gt("0 (higher wins, e.g. -20 overflow)")}
-                    title={gt("0 (higher wins, e.g. -20 overflow)")}
+                    placeholder={gt`0 (higher wins, e.g. -20 overflow)`}
+                    title={gt`0 (higher wins, e.g. -20 overflow)`}
                     onChange={(event) =>
                       patchMember(index, { priority: Number(event.target.value) })
                     }
@@ -478,7 +479,7 @@ function PoolEditor({
                     min={1}
                     step={1}
                     value={member.maxConcurrentRuns ?? ""}
-                    placeholder={gt("Unlimited")}
+                    placeholder={gt`Unlimited`}
                     onChange={(event) =>
                       patchMember(index, {
                         maxConcurrentRuns:
