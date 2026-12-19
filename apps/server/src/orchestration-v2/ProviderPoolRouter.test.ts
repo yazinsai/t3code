@@ -1,7 +1,7 @@
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as EventSink from "./EventSink.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
@@ -449,14 +449,14 @@ it.effect("Orchestrator preserves pool origin and immediately switches a snoozed
           driver: ProviderDriverKind.make("codex"),
           continuationKey: instanceId,
           enabled: true,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
         }),
       list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
       get: (instanceId) =>
         Effect.succeed({
           instanceId,
           driver: ProviderDriverKind.make("codex"),
-          getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+          getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
         } as never),
     });
     const layer = ProviderReplayHarness.layerWithRegistry(
@@ -574,14 +574,14 @@ it.effect("Orchestrator keeps pool origin when a follow-up resends the thread's 
           driver: ProviderDriverKind.make("codex"),
           continuationKey: instanceId,
           enabled: true,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
         }),
       list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
       get: (instanceId) =>
         Effect.succeed({
           instanceId,
           driver: ProviderDriverKind.make("codex"),
-          getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+          getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
         } as never),
     });
     const layer = ProviderReplayHarness.layerWithRegistry(
